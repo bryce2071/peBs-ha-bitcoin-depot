@@ -1,0 +1,111 @@
+# Hinweise für Claude
+
+Karte `custom:pebs-bitcoin-depot` („peBs Bitcoin-Depot“): Bitcoin-Bestand mit allen Käufen, Wert, Gewinn/Verlust, der
+Einschätzung „Kurs eher niedrig oder hoch?“ und vielen Diagrammen. Alles steht in `peBs-bitcoin-depot.js`, Daten nur aus
+Home Assistant (Zustände und Langzeitstatistik per WebSocket `recorder/statistics_during_period`). Eingesetzt im Dashboard
+„Finanzen“, Tab „Bitcoin“ (url_path `dashboard-finanzen`, path `bitcoin`) als einzige Karte in einem Abschnitt über drei Spalten.
+
+## Thema → Einstieg
+
+| Thema | Einstieg |
+| --- | --- |
+| Rechnen: Käufe, Summen, Sparplan, Einschätzung, Reihen für Diagramme | `berechne(cfg, states, roh, jetzt)` – reine Funktion, im Test über `window.__pebsBitcoinDepot` |
+| Daten laden (Tage seit 2009, Stunden der letzten 31 Tage) | `_laden(manuell)`, `_holen` |
+| Aufbau der Karte, Kennzahlen, Bereiche, Kaufliste | `_darstellen` |
+| Diagramme | `linienDiagramm`, `balkenDiagramm`, `ringDiagramm`, `tacho`, gezeichnet in `_zeichnen` |
+| Werte beim Zeigen und Tippen | `_tipAnbinden`, `_tipLinie`, `_tipBalken` |
+| Zahlen und Daten auf Deutsch | `Format` |
+| Editor | `BitcoinDepotEditor` mit `SCHEMA` und `KAUF_SCHEMA` |
+| Zugeklappte Erklärungen | `_hilfe`, Texte `HILFE_…` |
+| Gemeinsame Bausteine | `PebsPosition`, `PebsAktualisieren` mit `pebsStand`, `PebsMarkieren` (oben in der Datei) |
+
+- Einstellungen stehen im Kopf der Datei und in der README – beides mitpflegen, neue Funktionen auch in den zugeklappten
+  Erklärungen.
+- Die Karte zeichnet bei Zustandsänderungen höchstens alle 20 Sekunden neu und lädt die Statistik beim Start und alle
+  30 Minuten.
+
+## Rechnen
+
+- Käufe kommen aus der Tagesstatistik des Bestands (`state`): erster Wert = Startbestand, jede Zunahme = Kauf, jede
+  Abnahme = Abgang; ein Unterschied zwischen letzter Statistik und Live-Zustand zählt als Kauf von heute.
+- `kaeufe` aus der Konfiguration ergänzt den erkannten Kauf am selben Tag (±1 Tag): `betrag_eur`, `kurs_eur`, `notiz`;
+  mit `btc` und ohne passenden Kauf entsteht ein nachgetragener Kauf.
+- Kaufwert in dieser Reihenfolge: `betrag_eur` → `betrag_pro_kauf` (nur erkannte Käufe) → Menge × Kurs × (1 + `gebuehren`).
+  Kurs = `kurs_eur`, sonst Tageskurs (Mittelwert in $ geteilt durch den Wechselkurs des Tages).
+- Sparplan: häufigster Tag im Monat mit mindestens drei Käufen, Käufe ±2 Tage mit 0,6- bis 1,6-fachem Median-Betrag.
+- Summen nach der Durchschnittskosten-Methode: Abgänge verringern den Einsatz anteilig.
+- Einschätzung über die Tageskurse des letzten Jahres (mindestens 30 Tage): Anteil teurerer Tage (`perzentil`),
+  Kurs ÷ Schnitt der letzten 200 Tage (`mayer`), Lage zwischen Tief und Hoch; Stufe aus
+  `0,5 · perzentil + 0,5 · klemme((1,5 − mayer) / 0,9)` – ab 0,8 „Sehr niedrig“, ab 0,6 „Eher niedrig“, ab 0,4 „Mittel“,
+  ab 0,2 „Eher hoch“, sonst „Sehr hoch“. Wortwahl „niedrig/hoch“, nicht „günstig/teuer“.
+
+## Erklärungen in der Karte
+
+- Jede neue oder geänderte Funktion auch in den zugeklappten Erklärungen beschreiben: „Wichtig zu wissen“ unten in der
+  Karte (`HILFE_ALLGEMEIN`) und „So funktioniert's“ unter den Kennzahlen (`HILFE_KENNZAHLEN`) sowie in den Bereichen
+  Einschätzung, Kursverlauf, Depotwert und Einsatz, Wo der Kurs heute steht und Deine Käufe (`HILFE_EINSCHAETZUNG`,
+  `HILFE_KURS`, `HILFE_DEPOT`, `HILFE_VERTEILUNG`, `HILFE_KAEUFE`).
+- Baustein `_hilfe(key, titel, punkte, nachsatz)` wie in peBs-dawarich-Karte: `<details class="pebs-hilfe" data-hilfe="…">`,
+  leere Punkte fallen weg; Aufgeklapptes bleibt beim Neuzeichnen offen (`_hilfeOffen`). Eingebaut in 1.1.0.
+
+## Aktualisieren-Knopf und „Zuletzt aktualisiert“ (gemeinsamer Baustein)
+
+- Knopf `button.akt[data-aktion="aktualisieren"][data-pebs-ak]` rechts unter dem Kopf; der Klick ruft
+  `PebsAktualisieren.anbinden(shadowRoot).aktualisieren(knopf, …)` mit `_laden(true)` auf. Ein Fehler beim Laden kommt als
+  Grund zurück („Verlauf nicht geladen: …“).
+- Laden im Hintergrund (Start, alle 30 Minuten) setzt `data-pebs-ak="laeuft"` – der Knopf dreht sich mit, ohne ✓.
+  Läuft schon ein Laden, wartet ein Druck auf denselben Lauf (`_ladeVersprechen`).
+- Daneben `pebsStand(_geladenAm)` = „Zuletzt aktualisiert: TT.MM.JJJJ, HH:MM Uhr“ (Zeitpunkt des letzten erfolgreichen
+  Ladens der Statistik).
+
+## Position halten (gemeinsamer Baustein)
+
+- `PebsPosition.anbinden(this.shadowRoot)` im Konstruktor.
+- „Alle N anzeigen“ trägt `data-pebs-weiter` (nur zugeklappt) und steht direkt unter der Liste: gehalten wird der letzte
+  Kauf darüber, ältere Käufe kommen darunter dazu. Nicht wieder unter die Summenzeile setzen – dann springt die Ansicht.
+
+## Markieren und kopieren (gemeinsamer Baustein)
+
+- `new PebsMarkieren(this.shadowRoot, { tips: ".tip" })`; `_darstellen` und `_zeichnen` fragen zuerst `halten(…)` –
+  solange etwas markiert oder ein Zettel offen ist, wird nicht neu gezeichnet.
+- Liniendiagramme schreiben beim Zeigen die Werte als `data-tip` an die Tipp-Fläche (`.tipFlaeche`, ohne die x-Achse);
+  Balken und Ring haben ein SVG-`<title>`. Ein Tipp öffnet so den Zettel mit „Kopieren“.
+
+## Gemeinsame Bausteine
+
+`PebsPosition`, `PebsAktualisieren`/`pebsStand` und `PebsMarkieren` stehen oben in der Datei, unverändert aus
+peBs-ha-youtube-serien 1.22.0 (Stand 27.12.2026). Hier nicht für sich ändern, sondern bei Bedarf aus einer aktuellen
+peBs-Karte neu übernehmen. Die Datei wird als Modul geladen, die Klassen bleiben dadurch in dieser Datei.
+
+## Versionsnummern und Releases
+
+- Jede Änderung an `peBs-bitcoin-depot.js` bekommt eine neue Versionsnummer `x.y.z` (`VERSION` in der Datei):
+  Fehlerbehebung → z, neue Funktion → y, große Umstellung → x.
+- Nach dem Push auf `main` legt die Action „Release“ Tag und GitHub-Release an (ohne „v“). Die Commit-Texte werden zu den
+  Release-Notes – deshalb als Betreff „x.y.z: Was ist neu“ und darunter kurz auf Deutsch, was sich ändert. Tags und
+  Releases nicht von Hand anlegen.
+- `hacs.json` nur mit Schlüsseln aus der HACS-Doku (kein `render_readme` – die Prüfung „HACS / Marketplace“ lehnt es ab).
+- In Home Assistant installieren: warten, bis `gh api repos/bryce2071/peBs-bitcoin-depot/releases --jq '.[0].tag_name'`
+  die Nummer zeigt, dann im Marketplace `update_information` und `download` genau dieser Nummer (nie den Zweig `main`),
+  danach App bzw. Browser neu laden (oder die Karte „peBs Cache leeren“). Ein HA-Neustart ist nicht nötig.
+
+## Versionen
+
+- 1.0.0 (5.12.2026): erste Fassung, zuerst von Hand in `www/peBs-bitcoin-depot/` installiert.
+- 1.1.0 (28.12.2026): eigenes Repo; zugeklappte Erklärungen, Aktualisieren-Knopf mit „Zuletzt aktualisiert“, Position halten
+  bei „Alle anzeigen“, Markieren und Kopieren auch in Diagrammen; seitdem über den Marketplace installiert.
+
+## Testen
+
+`CHROME_PFAD=/usr/bin/google-chrome python3 test/kartentest.py` (braucht Playwright für Python). Der Test baut sich
+erfundene Daten (400 Tage Kurs, Sparplan am 15.) und prüft Rechnung, Erklärungen, Aktualisieren, „Alle anzeigen“ und den
+Zettel. Die Prüfung „JavaScript-Syntax“ in GitHub macht nur `node --check`.
+
+## Veröffentlichung: Lizenz, Haftungsausschluss, keine echten Daten
+
+Das Repo ist öffentlich. Wie für alle peBs-Repos festgelegt:
+
+- Lizenz MIT (Datei `LICENSE`). Die README endet mit dem Abschnitt „Haftungsausschluss“ (privates Hobbyprojekt, kostenlos
+  und ohne Gewähr, Nutzung auf eigene Gefahr, keine Anlageberatung, darunter eine englische Zeile) – stehen lassen.
+- Tests, Beispiele und Kommentare nur mit erfundenen Zahlen: keine echten Bestände, Kaufdaten, Beträge oder Kurse aus dem
+  eigenen Depot. Die echten Korrekturen stehen nur in der Kartenkonfiguration im Dashboard.
