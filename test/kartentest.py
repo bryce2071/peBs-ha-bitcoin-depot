@@ -1,6 +1,6 @@
 """Prüft die Karte in Chrome mit erfundenen Daten.
 
-Fehler, Rechnung (Käufe, Sparplan, Einschätzung), zugeklappte Erklärungen, Aktualisieren-Knopf,
+Fehler, Rechnung (Käufe, Sparplan, Einschätzung, Belege aus „peBs Versicherungen & Verträge“), zugeklappte Erklärungen, Aktualisieren-Knopf,
 „Alle anzeigen“ (Ansicht bleibt stehen) und den Zettel zum Kopieren in Diagrammen.
 Aufruf: CHROME_PFAD=/usr/bin/google-chrome python3 test/kartentest.py  (braucht Playwright für Python)
 """
@@ -37,10 +37,12 @@ AUFBAU = r"""() => {
     stunden["sensor.test_fx"].push({ start: t, mean: 1.1 });
   }
   window.ANFRAGEN = 0;
-  const hass = { language: "de", locale: { language: "de" },
+  window.POSTEN = []; // Kaufbestätigungen, wie sie der Dienst pebs_versicherungen.daten liefert
+  const hass = { language: "de", locale: { language: "de" }, services: { pebs_versicherungen: { daten: {} } },
     states: { "sensor.test_kurs": { state: String(kurs(400)), attributes: {} }, "sensor.test_fx": { state: "1.1", attributes: {} },
               "sensor.test_bestand": { state: String(bestand), attributes: {} } },
     callWS: async (m) => {
+      if (m.type === "call_service") return { response: { krypto: { posten: window.POSTEN, zahlungen: [] } } };
       window.ANFRAGEN++;
       await new Promise((r) => setTimeout(r, 300));
       const q = m.period === "hour" ? stunden : tage, ab = Date.parse(m.start_time), aus = {};
@@ -104,6 +106,21 @@ with sync_playwright() as p:
         pruefe("pebs-ak-laeuft" in laeuft and "pebs-ak-ok" in danach, f"Aktualisieren dreht sich und meldet ✓ ({laeuft} → {danach})")
         pruefe(s.evaluate("() => ANFRAGEN") == vorher + 2, "Aktualisieren lädt die Statistik neu")
         pruefe(stand.startswith("Zuletzt aktualisiert: 30.06.2026, 18:00 Uhr"), f"Zeile: {stand}")
+
+        if breite == 360:
+            # Kaufbestätigung mit Betrag und Gebühr für einen Sparplan-Kauf, danach neu laden
+            s.evaluate("""() => { const e = K._modell.kaeufe.find((k) => k.art === "kauf" && k.sparplan);
+              const d = new Date(e.t), z = (n) => String(n).padStart(2, "0");
+              window.BELEG_TAG = e.t;
+              window.POSTEN = [{ datum: `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`, menge: e.btc,
+                kosten_eur: 101.5, gebuehr_eur: 1.5, kurs_kauf_eur: 100 / e.btc, art: "kauf" }]; }""")
+            s.locator('pebs-bitcoin-depot button[data-aktion="aktualisieren"]').click()
+            s.wait_for_timeout(1500)
+            beleg = s.evaluate("""() => { const e = K._modell.kaeufe.find((k) => k.t === BELEG_TAG);
+              return { quelle: e.kostenQuelle, gebuehr: e.gebuehr, kosten: e.kosten,
+                kpi: [...K.shadowRoot.querySelectorAll('.kpi .l')].some((l) => l.textContent.includes('Gebühren bisher')) }; }""")
+            pruefe(beleg["quelle"] == "beleg" and abs(beleg["kosten"] - 101.5) < 1e-6 and abs(beleg["gebuehr"] - 1.5) < 1e-6, f"Kauf mit Beleg: {beleg}")
+            pruefe(beleg["kpi"], "Kennzahl „Gebühren bisher“ erscheint mit Belegen")
 
         knopf = s.locator("pebs-bitcoin-depot button[data-mehr]")
         knopf.scroll_into_view_if_needed()

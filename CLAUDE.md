@@ -2,7 +2,9 @@
 
 Karte `custom:pebs-bitcoin-depot` („peBs Bitcoin-Depot“): Bitcoin-Bestand mit allen Käufen, Wert, Gewinn/Verlust, der
 Einschätzung „Kurs eher niedrig oder hoch?“ und vielen Diagrammen. Alles steht in `peBs-bitcoin-depot.js`, Daten nur aus
-Home Assistant (Zustände und Langzeitstatistik per WebSocket `recorder/statistics_during_period`). Eingesetzt im Dashboard
+Home Assistant (Zustände und Langzeitstatistik per WebSocket `recorder/statistics_during_period`); echte Beträge und Gebühren
+aus „peBs Versicherungen & Verträge“ (Dienst `pebs_versicherungen.daten` mit `teile: ["krypto"]`, Rückgabe `posten` und
+`zahlungen`), wenn installiert und `belege` nicht `false`. Eingesetzt im Dashboard
 „Finanzen“, Tab „Bitcoin“ (url_path `dashboard-finanzen`, path `bitcoin`) als einzige Karte in einem Abschnitt über drei Spalten.
 
 ## Thema → Einstieg
@@ -10,7 +12,8 @@ Home Assistant (Zustände und Langzeitstatistik per WebSocket `recorder/statisti
 | Thema | Einstieg |
 | --- | --- |
 | Rechnen: Käufe, Summen, Sparplan, Einschätzung, Reihen für Diagramme | `berechne(cfg, states, roh, jetzt)` – reine Funktion, im Test über `window.__pebsBitcoinDepot` |
-| Daten laden (Tage seit 2009, Stunden der letzten 31 Tage) | `_laden(manuell)`, `_holen` |
+| Daten laden (Tage seit 2009, Stunden der letzten 31 Tage, Belege) | `_laden(manuell)`, `_holen`, `_belegeLaden` |
+| Belege und Abbuchungen den Käufen zuordnen | in `berechne`: `teilmenge`, `postenOffen`, `zahlungenOffen` |
 | Aufbau der Karte, Kennzahlen, Bereiche, Kaufliste | `_darstellen` |
 | Diagramme | `linienDiagramm`, `balkenDiagramm`, `ringDiagramm`, `tacho`, gezeichnet in `_zeichnen` |
 | Werte beim Zeigen und Tippen | `_tipAnbinden`, `_tipLinie`, `_tipBalken` |
@@ -30,8 +33,15 @@ Home Assistant (Zustände und Langzeitstatistik per WebSocket `recorder/statisti
   Abnahme = Abgang; ein Unterschied zwischen letzter Statistik und Live-Zustand zählt als Kauf von heute.
 - `kaeufe` aus der Konfiguration ergänzt den erkannten Kauf am selben Tag (±1 Tag): `betrag_eur`, `kurs_eur`, `notiz`;
   mit `btc` und ohne passenden Kauf entsteht ein nachgetragener Kauf.
-- Kaufwert in dieser Reihenfolge: `betrag_eur` → `betrag_pro_kauf` (nur erkannte Käufe) → Menge × Kurs × (1 + `gebuehren`).
-  Kurs = `kurs_eur`, sonst Tageskurs (Mittelwert in $ geteilt durch den Wechselkurs des Tages).
+- Belege (ab 1.1.0 vom 7.12.2026): Kaufbestätigungen (`art` kauf oder reward) werden der Zunahme zugeordnet, deren Menge
+  eine Teilmenge der Belege von 3 Tagen davor bis 1 Tag danach trifft (±1 %, mehrere Käufe an einem Tag = eine Zunahme);
+  Belohnungen kosten 0 € und zählen nicht als Kauf. Abbuchungen laut Konto gelten für Käufe ohne Beleg (3 Tage davor bis
+  5 Tage danach, Summe ±12 % vom Marktwert); schon belegte Abbuchungen werden nicht doppelt verwendet. Belege ohne
+  passende Zunahme nennt die Karte unter der Liste.
+- Kaufwert in dieser Reihenfolge: `betrag_eur` → Belohnung (0 €) → Kaufbestätigung → Abbuchung laut Konto →
+  `betrag_pro_kauf` (nur erkannte Käufe) → Menge × Kurs × (1 + `gebuehren`) (in der Liste mit ≈). Kurs = `kurs_eur`, sonst
+  Kaufkurs laut Beleg, sonst Tageskurs (Mittelwert in $ geteilt durch den Wechselkurs des Tages).
+- Kennzahl „Gebühren bisher“ nur, wenn Belege Gebühren nennen: Summe und Anteil am Betrag dieser Käufe.
 - Sparplan: häufigster Tag im Monat mit mindestens drei Käufen, Käufe ±2 Tage mit 0,6- bis 1,6-fachem Median-Betrag.
 - Summen nach der Durchschnittskosten-Methode: Abgänge verringern den Einsatz anteilig.
 - Einschätzung über die Tageskurse des letzten Jahres (mindestens 30 Tage): Anteil teurerer Tage (`perzentil`),
@@ -91,15 +101,20 @@ peBs-Karte neu übernehmen. Die Datei wird als Modul geladen, die Klassen bleibe
 
 ## Versionen
 
-- 1.0.0 (5.12.2026): erste Fassung, zuerst von Hand in `www/peBs-bitcoin-depot/` installiert.
-- 1.1.0 (28.12.2026): eigenes Repo; zugeklappte Erklärungen, Aktualisieren-Knopf mit „Zuletzt aktualisiert“, Position halten
-  bei „Alle anzeigen“, Markieren und Kopieren auch in Diagrammen; seitdem über den Marketplace installiert.
+- 1.0.0 (5.12.2026): erste Fassung, von Hand in `www/peBs-bitcoin-depot/` installiert.
+- 1.1.0 (7.12.2026, noch von Hand installiert): echte Beträge und Gebühren aus „peBs Versicherungen & Verträge“
+  (Kaufbestätigungen, Abbuchungen laut Konto), Belohnungen, Kennzahl „Gebühren bisher“, Herkunft der Beträge in der Liste,
+  Einstellung `belege`.
+- Release 1.1.0 im Repo (28.12.2026) beruhte versehentlich auf 1.0.0 und hat die Belege nicht – nicht installieren.
+- 1.2.0 (28.12.2026): erste vollständige Fassung im Repo = 1.1.0 vom 7.12. plus zugeklappte Erklärungen,
+  Aktualisieren-Knopf mit „Zuletzt aktualisiert“, Position halten bei „Alle anzeigen“, Markieren und Kopieren auch in
+  Diagrammen; seitdem über den Marketplace installiert, Handkopie und alte Ressource entfernt.
 
 ## Testen
 
 `CHROME_PFAD=/usr/bin/google-chrome python3 test/kartentest.py` (braucht Playwright für Python). Der Test baut sich
-erfundene Daten (400 Tage Kurs, Sparplan am 15.) und prüft Rechnung, Erklärungen, Aktualisieren, „Alle anzeigen“ und den
-Zettel. Die Prüfung „JavaScript-Syntax“ in GitHub macht nur `node --check`.
+erfundene Daten (400 Tage Kurs, Sparplan am 15., eine Kaufbestätigung mit Gebühr) und prüft Rechnung, Belege, Erklärungen,
+Aktualisieren, „Alle anzeigen“ und den Zettel. Die Prüfung „JavaScript-Syntax“ in GitHub macht nur `node --check`.
 
 ## Veröffentlichung: Lizenz, Haftungsausschluss, keine echten Daten
 

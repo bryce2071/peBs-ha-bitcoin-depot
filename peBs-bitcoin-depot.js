@@ -1,9 +1,11 @@
 /*
- * peBs Bitcoin-Depot – Karte für Home Assistant  –  v1.1.0
+ * peBs Bitcoin-Depot – Karte für Home Assistant  –  v1.2.0
  *
  * Alles rund um den eigenen Bitcoin-Bestand auf einer Karte:
- *  - Kennzahlen: Depotwert, Gewinn/Verlust, investiert, Ø-Kaufpreis, Sats je Euro, Sparplan …
+ *  - Kennzahlen: Depotwert, Gewinn/Verlust, investiert, Gebühren, Ø-Kaufpreis, Sats je Euro, Sparplan …
  *  - alle Käufe – automatisch aus dem Verlauf des Bestands erkannt (jede Zunahme = ein Kauf)
+ *  - echte Beträge und Gebühren: aus den Kaufbestätigungen bzw. den Abbuchungen laut Konto, wenn
+ *    „peBs Versicherungen & Verträge“ installiert ist (Dienst pebs_versicherungen.daten)
  *  - Einschätzung, ob der Kurs im Vergleich zum bisherigen Verlauf eher niedrig oder hoch ist
  *  - viele Diagramme: Kurs mit Kaufpunkten, Depotwert gegen Einsatz, Gewinn je Kauf, Sats je Kauf,
  *    Monatsrenditen, Abstand zum Hoch, Herkunft des Bestands
@@ -17,6 +19,7 @@
  * wechselkurs: sensor.eur_exchange_rate    # Kurs-Währung je 1 € (z. B. 1,08 USD) – leer, wenn der Kurs schon in € ist
  * gebuehren: 0                             # optional: Kaufkosten in % auf den Marktwert (Schätzung)
  * betrag_pro_kauf: 100                     # optional: so viel € hat jeder erkannte Kauf gekostet (z. B. Sparplan)
+ * belege: true                             # Kaufbestätigungen und Abbuchungen aus peBs Versicherungen & Verträge nutzen
  * kaeufe:                                  # optional: Korrekturen und Ergänzungen
  *   - datum: "2025-05-10"
  *     betrag_eur: 250                      # tatsächlich bezahlt (inkl. Gebühren)
@@ -1030,7 +1033,7 @@ PebsMarkieren.NICHT_MARKIERBAR = "button, label, select, option, [role=tab], [ro
 (() => {
   const TAG = "pebs-bitcoin-depot";
   const EDITOR_TAG = "pebs-bitcoin-depot-editor";
-  const VERSION = "1.1.0";
+  const VERSION = "1.2.0";
   if (customElements.get(TAG)) return;
 
   const SATS = 1e8;
@@ -1047,16 +1050,19 @@ PebsMarkieren.NICHT_MARKIERBAR = "button, label, select, option, [role=tab], [ro
     kurs: "sensor.btc_exchange_rate",
     wechselkurs: "sensor.eur_exchange_rate",
     gebuehren: 0,
+    belege: true,
   };
+  const BELOHNUNG = "#ab47bc";
 
   // ------------------------------------------------------------------ Zugeklappte Erklärungen
 
   const HILFE_ALLGEMEIN = [
     "Alle Werte kommen aus Home Assistant: Bestand und Kurs aus den Sensoren, die Verläufe aus der Langzeitstatistik. Die Karte fragt nichts im Internet ab.",
     "<b>Käufe</b> erkennt die Karte selbst: Jede Zunahme des Bestands ist ein Kauf, jede Abnahme ein Abgang, der erste gespeicherte Wert ist der Startbestand.",
-    "<b>Kaufwert</b> = Menge × Tageskurs am Kauftag, ohne Gebühren. Echte Beträge, Gebühren oder einen festen Sparplan-Betrag trägst du im Karteneditor ein – dann rechnet die Karte damit.",
+    "<b>Kaufbeträge</b>: Ist „peBs Versicherungen &amp; Verträge“ installiert, kommen Betrag und Gebühr aus den Kaufbestätigungen (Mails), sonst aus der Abbuchung laut Konto. Selbst eingetragene Beträge haben Vorrang. Ohne Angaben rechnet die Karte Menge × Tageskurs ohne Gebühren und markiert den Betrag mit ≈.",
+    "Im Karteneditor lassen sich die Belege abschalten („Echte Beträge aus Kaufbestätigungen und Konto nutzen“) und Beträge, Gebühren in % oder ein fester Betrag je Kauf eintragen.",
     "Ein <b>*</b> am Kurs heißt: von Hand nachgetragen, weil Home Assistant an dem Tag noch keinen Kurs gespeichert hatte.",
-    "Der Kurs oben ist immer aktuell. Die Verläufe lädt die Karte beim Öffnen und alle 30 Minuten neu – mit „Aktualisieren“ sofort.",
+    "Der Kurs oben ist immer aktuell. Verläufe und Belege lädt die Karte beim Öffnen und alle 30 Minuten neu – mit „Aktualisieren“ sofort.",
     "Texte und Zahlen lassen sich markieren und kopieren. Ein Tipp in ein Diagramm öffnet einen Zettel mit den Werten und „Kopieren“.",
     "Alles sind Kennzahlen aus dem bisherigen Verlauf – keine Vorhersage und keine Anlageberatung.",
   ];
@@ -1068,6 +1074,7 @@ PebsMarkieren.NICHT_MARKIERBAR = "button, label, select, option, [role=tab], [ro
     "<b>Sparplan</b>: erkannt ab drei Käufen am gleichen Tag im Monat (±2 Tage) mit ähnlichem Betrag; darunter der nächste Termin.",
     "<b>Schwankung 30 T</b>: wie stark der Tageskurs in den letzten 30 Tagen geschwankt hat, aufs Jahr gerechnet.",
     "<b>Hoch</b> und <b>Tief</b>: höchster bzw. niedrigster Tageskurs, seit Home Assistant den Kurs speichert.",
+    "<b>Gebühren bisher</b> (nur mit Belegen): Summe der Gebühren laut Kaufbestätigungen und ihr Anteil je Kauf.",
   ];
   const HILFE_EINSCHAETZUNG = [
     "Verglichen wird nur mit dem Kursverlauf, den Home Assistant gespeichert hat – höchstens mit dem letzten Jahr.",
@@ -1092,7 +1099,8 @@ PebsMarkieren.NICHT_MARKIERBAR = "button, label, select, option, [role=tab], [ro
   ];
   const HILFE_KAEUFE = [
     "Rechts steht, wie sich der einzelne Kauf bis heute entwickelt hat, darunter Kaufwert → Wert heute.",
-    "Marken: <b>Sparplan</b>, <b>Einmalkauf</b>, <b>Startbestand</b> (erster Wert in Home Assistant), <b>nachgetragen</b> (von Hand ergänzt) und <b>Abgang</b>.",
+    "Marken: <b>Sparplan</b>, <b>Einmalkauf</b>, <b>Startbestand</b> (erster Wert in Home Assistant), <b>nachgetragen</b> (von Hand ergänzt), <b>Belohnung</b> (geschenkt, zählt nicht als Kauf) und <b>Abgang</b>.",
+    "In der Zeile steht, woher der Betrag kommt: laut Beleg, laut Konto, eingetragen oder Pauschale; ≈ heißt geschätzt. Unter der Liste steht, wie viele Beträge woher stammen.",
     "Genaue Beträge, den damaligen Kurs oder Käufe, die Home Assistant nicht kennt, trägst du im Karteneditor unter „Käufe korrigieren oder ergänzen“ ein.",
   ];
 
@@ -1324,6 +1332,69 @@ PebsMarkieren.NICHT_MARKIERBAR = "button, label, select, option, [role=tab], [ro
     }
     kaeufe.sort((a, b) => a.t - b.t);
 
+    // --- Kaufbestätigungen (Mails, eigene Einträge) aus „peBs Versicherungen & Verträge“ zuordnen
+    const belege = (roh && roh.belege) || null;
+    const tagVon = (t) => datumAus(tagSchluessel(t));
+    // Teilmenge der Kandidaten, deren Summe am nächsten am Ziel liegt (mehrere Käufe an einem Tag = eine Zunahme)
+    const teilmenge = (kandidaten, ziel, wert, toleranz) => {
+      const n = Math.min(kandidaten.length, 12);
+      let best = 0;
+      let abw = Infinity;
+      for (let maske = 1; maske < 1 << n; maske++) {
+        let s = 0;
+        for (let i = 0; i < n; i++) if (maske & (1 << i)) s += wert(kandidaten[i]);
+        const a = Math.abs(s - ziel);
+        if (a < abw - 1e-12) {
+          abw = a;
+          best = maske;
+        }
+      }
+      return best && abw <= toleranz ? kandidaten.filter((_, i) => best & (1 << i)) : null;
+    };
+    const postenOffen = [];
+    for (const p of (belege && Array.isArray(belege.posten) && belege.posten) || []) {
+      if (!p || typeof p !== "object" || (p.art && p.art !== "kauf" && p.art !== "reward")) continue;
+      const t = datumAus(p.datum);
+      const menge = zahl(p.menge);
+      if (!ok(t) || !ok(menge) || menge <= 0) continue;
+      postenOffen.push({
+        t,
+        menge,
+        kosten: zahl(p.kosten_eur),
+        gebuehr: zahl(p.gebuehr_eur),
+        kurs: zahl(p.kurs_kauf_eur),
+        belohnung: p.art === "reward",
+      });
+    }
+    const postenAnzahl = postenOffen.length;
+    for (const e of kaeufe) {
+      if (!postenOffen.length) break;
+      if (e.art === "abgang" || e.manuell || !(e.btc > 0)) continue;
+      const tag = tagVon(e.t);
+      const kandidaten = postenOffen.filter((p) =>
+        e.art === "start" ? p.t <= tag + TAG_MS : p.t >= tag - 3 * TAG_MS && p.t <= tag + TAG_MS
+      );
+      if (!kandidaten.length) continue;
+      const treffer = teilmenge(kandidaten, e.btc, (p) => p.menge, Math.max(5e-7, e.btc * 0.01));
+      if (!treffer) continue;
+      for (const p of treffer) postenOffen.splice(postenOffen.indexOf(p), 1);
+      const gekauft = treffer.filter((p) => !p.belohnung);
+      const mitKurs = gekauft.filter((p) => ok(p.kurs));
+      const mengeMitKurs = mitKurs.reduce((s, p) => s + p.menge, 0);
+      e.beleg = {
+        posten: treffer,
+        kaeufe: gekauft.length,
+        belohnung: !gekauft.length,
+        kosten: gekauft.every((p) => ok(p.kosten)) ? gekauft.reduce((s, p) => s + p.kosten, 0) : NaN,
+        gebuehr: gekauft.some((p) => ok(p.gebuehr)) ? gekauft.reduce((s, p) => s + (ok(p.gebuehr) ? p.gebuehr : 0), 0) : NaN,
+        kurs: mengeMitKurs > 0 ? mitKurs.reduce((s, p) => s + p.kurs * p.menge, 0) / mengeMitKurs : NaN,
+      };
+      if (e.beleg.belohnung) e.belohnung = true;
+    }
+    // Belege, zu denen der Bestand keine Zunahme zeigt (vor Beginn der Aufzeichnung zählen sie zum Startbestand)
+    const ersterTag = bestandTage.length ? tagVon(bestandTage[0][0]) : Infinity;
+    const belegeOhneZunahme = postenOffen.filter((p) => p.t > ersterTag + TAG_MS).length;
+
     // --- Bewertung der Käufe
     const gebuehr = ok(zahl(cfg.gebuehren)) ? zahl(cfg.gebuehren) / 100 : 0;
     const pauschal = zahl(cfg.betrag_pro_kauf);
@@ -1336,15 +1407,73 @@ PebsMarkieren.NICHT_MARKIERBAR = "button, label, select, option, [role=tab], [ro
       }
       return NaN;
     };
+
+    // --- Abbuchungen laut Konto (Finanzguru-Export) – für Käufe ohne Kaufbestätigung
+    const zahlungenOffen = [];
+    for (const z of (belege && Array.isArray(belege.zahlungen) && belege.zahlungen) || []) {
+      if (!z || typeof z !== "object" || z.art !== "kauf") continue;
+      const t = datumAus(z.datum);
+      const betrag = zahl(z.betrag_eur);
+      if (ok(t) && ok(betrag) && betrag > 0) zahlungenOffen.push({ t, betrag });
+    }
+    const abbuchungWeg = (betrag, t) => {
+      // Abbuchung, die zu einem schon belegten Kauf gehört, nicht noch einmal verwenden
+      const z = zahlungenOffen.find((x) => Math.abs(x.betrag - betrag) < 0.02 && x.t >= t - 3 * TAG_MS && x.t <= t + 5 * TAG_MS);
+      if (z) zahlungenOffen.splice(zahlungenOffen.indexOf(z), 1);
+    };
+    for (const e of kaeufe) {
+      if (e.art === "abgang") continue;
+      if (ok(e.betragCfg)) abbuchungWeg(e.betragCfg, tagVon(e.t));
+      else if (e.beleg) for (const p of e.beleg.posten) if (!p.belohnung && ok(p.kosten)) abbuchungWeg(p.kosten, p.t);
+    }
+    for (const e of kaeufe) {
+      if (!zahlungenOffen.length) break;
+      if (e.art !== "kauf" || e.manuell || e.beleg || ok(e.betragCfg) || !(e.btc > 0)) continue;
+      const tag = tagVon(e.t);
+      const kandidaten = zahlungenOffen.filter((z) => z.t >= tag - 3 * TAG_MS && z.t <= tag + 5 * TAG_MS);
+      if (!kandidaten.length) continue;
+      const k = ok(e.kursCfg) ? e.kursCfg : e.live ? preis : kursAm(e.t);
+      const markt = e.btc * k;
+      // Betrag muss zum Marktwert passen (Gebühren und Kursschwankung am Tag eingerechnet)
+      const treffer = ok(markt)
+        ? teilmenge(kandidaten, markt, (z) => z.betrag, markt * 0.12)
+        : kandidaten.length === 1
+          ? kandidaten
+          : null;
+      if (!treffer) continue;
+      for (const z of treffer) zahlungenOffen.splice(zahlungenOffen.indexOf(z), 1);
+      e.konto = treffer.reduce((s, z) => s + z.betrag, 0);
+    }
+
     for (const e of kaeufe) {
       if (e.art === "abgang") continue;
       let kurs = ok(e.kursCfg) ? e.kursCfg : e.live ? preis : kursAm(e.t);
       e.kursQuelle = ok(e.kursCfg) ? "konfig" : ok(kurs) ? "statistik" : null;
       let kosten = NaN;
       let quelle = null;
+      e.gebuehr = NaN;
+      const b = e.beleg;
       if (ok(e.betragCfg)) {
         kosten = e.betragCfg;
         quelle = "betrag";
+        if (!ok(e.kursCfg) && e.btc > 0) kurs = kosten / e.btc; // Einstandskurs inkl. Kosten
+        if (b && ok(b.kosten) && ok(b.gebuehr) && Math.abs(b.kosten - kosten) < 0.02) e.gebuehr = b.gebuehr;
+      } else if (b && b.belohnung) {
+        kosten = 0; // geschenkt (z. B. Lern-Belohnung) – nichts bezahlt
+        quelle = "belohnung";
+      } else if (b && ok(b.kosten)) {
+        kosten = b.kosten;
+        quelle = "beleg";
+        if (!ok(e.kursCfg)) {
+          if (ok(b.kurs)) {
+            kurs = b.kurs; // tatsächlicher Kaufkurs ohne Gebühr
+            e.kursQuelle = "beleg";
+          } else if (e.btc > 0) kurs = kosten / e.btc;
+        }
+        e.gebuehr = b.gebuehr;
+      } else if (ok(e.konto)) {
+        kosten = e.konto;
+        quelle = "konto";
         if (!ok(e.kursCfg) && e.btc > 0) kurs = kosten / e.btc; // Einstandskurs inkl. Kosten
       } else if (ok(pauschal) && e.art === "kauf" && !e.manuell) {
         kosten = pauschal;
@@ -1365,7 +1494,7 @@ PebsMarkieren.NICHT_MARKIERBAR = "button, label, select, option, [role=tab], [ro
 
     // --- Sparplan erkennen (gleicher Tag im Monat, ähnlicher Betrag, mind. 3 Mal)
     let sparplan = null;
-    const regel = kaeufe.filter((e) => e.art === "kauf" && !e.manuell && !e.live);
+    const regel = kaeufe.filter((e) => e.art === "kauf" && !e.manuell && !e.live && !e.belohnung);
     if (regel.length >= 3) {
       const zaehl = {};
       for (const e of regel) {
@@ -1407,9 +1536,11 @@ PebsMarkieren.NICHT_MARKIERBAR = "button, label, select, option, [role=tab], [ro
             ? "Vor Aufzeichnung"
             : e.manuell
               ? "Nachgetragen"
-              : e.sparplan
-                ? "Sparplan"
-                : "Einmalkauf";
+              : e.belohnung
+                ? "Belohnung"
+                : e.sparplan
+                  ? "Sparplan"
+                  : "Einmalkauf";
     }
 
     // --- Summen (Durchschnittskosten-Methode, Abgänge verringern den Einsatz anteilig)
@@ -1417,6 +1548,9 @@ PebsMarkieren.NICHT_MARKIERBAR = "button, label, select, option, [role=tab], [ro
     let einsatz = 0;
     let btcOhneKurs = 0;
     let anzahl = 0;
+    let gebuehrSumme = 0;
+    let gebuehrBasis = 0;
+    let gebuehrKaeufe = 0;
     for (const e of kaeufe) {
       if (e.art === "abgang") {
         const raus = Math.min(-e.btc, btcBewertet);
@@ -1424,7 +1558,13 @@ PebsMarkieren.NICHT_MARKIERBAR = "button, label, select, option, [role=tab], [ro
         btcBewertet -= raus;
         continue;
       }
-      anzahl += 1;
+      // mehrere belegte Käufe in einer Zunahme zählen einzeln, Belohnungen nicht als Kauf
+      anzahl += e.beleg ? e.beleg.kaeufe : e.belohnung ? 0 : 1;
+      if (ok(e.gebuehr) && ok(e.kosten) && e.kosten > 0) {
+        gebuehrSumme += e.gebuehr;
+        gebuehrBasis += e.kosten;
+        gebuehrKaeufe += e.beleg ? e.beleg.kaeufe : 1;
+      }
       if (ok(e.kosten)) {
         btcBewertet += e.btc;
         einsatz += e.kosten;
@@ -1596,7 +1736,7 @@ PebsMarkieren.NICHT_MARKIERBAR = "button, label, select, option, [role=tab], [ro
     }
 
     // Herkunft des Bestands
-    const farben = { Sparplan: ORANGE, Einmalkauf: "#5c6bc0", "Vor Aufzeichnung": "#9e9e9e", Nachgetragen: "#26a69a" };
+    const farben = { Sparplan: ORANGE, Einmalkauf: "#5c6bc0", "Vor Aufzeichnung": "#9e9e9e", Nachgetragen: "#26a69a", Belohnung: BELOHNUNG };
     const herkunftMap = new Map();
     for (const e of kaeufe) {
       if (e.art === "abgang") continue;
@@ -1615,7 +1755,18 @@ PebsMarkieren.NICHT_MARKIERBAR = "button, label, select, option, [role=tab], [ro
       wert24: ok(a24) && ok(bestand) ? bestand * (preis - preis / (1 + a24)) : NaN,
       aenderung: { h24: a24, d7: aenderung(7), d30: aenderung(30), d90: aenderung(90), d365: aenderung(365) },
       kaeufe,
-      summen: { einsatz, btcBewertet, btcOhneKurs, schnitt, pl, plPct, anzahl, wertBewertet },
+      summen: {
+        einsatz,
+        btcBewertet,
+        btcOhneKurs,
+        schnitt,
+        pl,
+        plPct,
+        anzahl,
+        wertBewertet,
+        gebuehren: gebuehrKaeufe ? { summe: gebuehrSumme, anteil: gebuehrBasis > 0 ? gebuehrSumme / gebuehrBasis : NaN, kaeufe: gebuehrKaeufe } : null,
+      },
+      belege: belege ? { posten: postenAnzahl, ohneZunahme: belegeOhneZunahme, zahlungen: (belege.zahlungen || []).length } : null,
       sparplan,
       einschaetzung,
       hochAlle,
@@ -2040,6 +2191,7 @@ PebsMarkieren.NICHT_MARKIERBAR = "button, label, select, option, [role=tab], [ro
     .marke { font-size: .68rem; font-weight: 600; padding: 1px 6px; border-radius: 8px; background: rgba(247,147,26,.16); color: ${ORANGE}; }
     .marke.grau { background: rgba(127,127,127,.15); color: var(--secondary-text-color); }
     .marke.blau { background: rgba(92,107,192,.16); color: #5c6bc0; }
+    .marke.lila { background: rgba(171,71,188,.16); color: ${BELOHNUNG}; }
     .summe { display: grid; grid-template-columns: 1fr auto; padding: 10px 2px 4px; font-weight: 700; border-top: 2px solid var(--divider-color, rgba(127,127,127,.3)); }
     .mehr { margin-top: 6px; text-align: center; }
     .mehr button { border: 0; background: transparent; color: var(--primary-color, ${ORANGE}); font: inherit; font-size: .85rem; cursor: pointer; padding: 6px 10px; }
@@ -2110,7 +2262,11 @@ PebsMarkieren.NICHT_MARKIERBAR = "button, label, select, option, [role=tab], [ro
       const alt = this._config;
       this._config = { ...STANDARD, ...config, kaeufe: Array.isArray(config.kaeufe) ? config.kaeufe : [] };
       const neuLaden =
-        !alt || alt.bestand !== this._config.bestand || alt.kurs !== this._config.kurs || alt.wechselkurs !== this._config.wechselkurs;
+        !alt ||
+        alt.bestand !== this._config.bestand ||
+        alt.kurs !== this._config.kurs ||
+        alt.wechselkurs !== this._config.wechselkurs ||
+        alt.belege !== this._config.belege;
       if (neuLaden) this._roh = null;
       this._modell = null;
       if (this._hass && neuLaden) this._laden();
@@ -2197,7 +2353,7 @@ PebsMarkieren.NICHT_MARKIERBAR = "button, label, select, option, [role=tab], [ro
       const c = this._config;
       try {
         const ids = [c.bestand, c.kurs, c.wechselkurs].filter(Boolean);
-        const [tage, stunden] = await Promise.all([
+        const [tage, stunden, belege] = await Promise.all([
           this._hass.callWS({
             type: "recorder/statistics_during_period",
             start_time: new Date(Date.UTC(2009, 0, 1)).toISOString(),
@@ -2214,8 +2370,9 @@ PebsMarkieren.NICHT_MARKIERBAR = "button, label, select, option, [role=tab], [ro
             period: "hour",
             types: ["mean"],
           }),
+          this._belegeLaden(),
         ]);
-        this._roh = { tage: tage || {}, stunden: stunden || {} };
+        this._roh = { tage: tage || {}, stunden: stunden || {}, belege };
         this._fehler = null;
         this._geladenAm = Date.now();
       } catch (e) {
@@ -2227,6 +2384,31 @@ PebsMarkieren.NICHT_MARKIERBAR = "button, label, select, option, [role=tab], [ro
       }
       this._modell = null;
       this._darstellen();
+    }
+
+    // Kaufbestätigungen und Abbuchungen aus „peBs Versicherungen & Verträge“ (wenn installiert)
+    async _belegeLaden() {
+      const h = this._hass;
+      if (!h || this._config.belege === false) return null;
+      const dienste = h.services && h.services.pebs_versicherungen;
+      if (!dienste || !dienste.daten) return null;
+      try {
+        const r = await h.callWS({
+          type: "call_service",
+          domain: "pebs_versicherungen",
+          service: "daten",
+          service_data: { teile: ["krypto"] },
+          return_response: true,
+        });
+        const k = r && r.response && r.response.krypto;
+        if (!k || typeof k !== "object") return null;
+        return {
+          posten: Array.isArray(k.posten) ? k.posten : [],
+          zahlungen: Array.isArray(k.zahlungen) ? k.zahlungen : [],
+        };
+      } catch (e) {
+        return null; // ohne Belege rechnet die Karte wie bisher
+      }
     }
 
     _rechnen() {
@@ -2307,6 +2489,15 @@ PebsMarkieren.NICHT_MARKIERBAR = "button, label, select, option, [role=tab], [ro
           vz(su.pl)
         ),
         kpi("mdi:cash-multiple", "Eingesetzt", f.eur(su.einsatz), `${su.anzahl} Käufe${su.btcOhneKurs > 0 ? " · einige ohne Kurs" : ""}`),
+        su.gebuehren
+          ? kpi(
+              "mdi:receipt-text-outline",
+              "Gebühren bisher",
+              f.eur(su.gebuehren.summe),
+              `${f.pct(su.gebuehren.anteil, 2)} je Kauf · ${su.gebuehren.kaeufe} Belege`,
+              "minus"
+            )
+          : "",
         kpi("mdi:bitcoin", "Bestand", `${f.btc(m.bestand)} BTC`, `${f.sats(m.bestand * SATS)} sats`),
         kpi(
           "mdi:tag-outline",
@@ -2407,24 +2598,63 @@ PebsMarkieren.NICHT_MARKIERBAR = "button, label, select, option, [role=tab], [ro
               ? `<span class="marke grau">Abgang</span>`
               : k.gruppe === "Nachgetragen"
                 ? `<span class="marke blau">nachgetragen</span>`
-                : `<span class="marke blau">Einmalkauf</span>`;
+                : k.gruppe === "Belohnung"
+                  ? `<span class="marke lila">Belohnung</span>`
+                  : `<span class="marke blau">Einmalkauf</span>`;
+      const QUELLE_TXT = { beleg: "laut Beleg", konto: "laut Konto", betrag: "eingetragen", pauschal: "Pauschale" };
       const kaufZeile = (k) => {
         if (k.art === "abgang") {
           return `<div class="kauf"><div><div class="d">${f.datum(k.t, "lang")} ${markeFuer(k)}</div><div class="m">${f.sats(-k.sats)} sats raus</div></div><div class="r"></div></div>`;
         }
         const geschaetzt = k.kostenQuelle === "konfig" || k.kursQuelle === "konfig";
         const kursTxt = ok(k.kurs) ? `zu ${f.eur(k.kurs, 0)}${geschaetzt && k.kostenQuelle !== "betrag" ? "*" : ""}` : "Kurs unbekannt";
+        const teile = [`${f.sats(k.sats)} sats`, kursTxt];
+        if (k.beleg && k.beleg.kaeufe > 1) teile.push(`${k.beleg.kaeufe} Käufe`);
+        if (ok(k.gebuehr)) teile.push(`Gebühr ${f.eur(k.gebuehr)}`);
+        if (QUELLE_TXT[k.kostenQuelle]) teile.push(QUELLE_TXT[k.kostenQuelle]);
+        if (k.notiz) teile.push(esc(k.notiz));
+        const schaetzung = k.kostenQuelle === "markt" || k.kostenQuelle === "konfig" ? "≈ " : "";
+        const rechts =
+          k.kostenQuelle === "belohnung"
+            ? `<div class="g plus">geschenkt</div><div class="k">heute ${f.eur(k.wertHeute)}</div>`
+            : `<div class="g ${vz(k.pl)}">${ok(k.plPct) ? f.pctVz(k.plPct, 0) : "–"}</div>
+               <div class="k">${ok(k.kosten) ? `${schaetzung}${f.eur(k.kosten)} → ${f.eur(k.wertHeute)}` : f.eur(k.wertHeute)}</div>`;
         return `<div class="kauf">
             <div>
               <div class="d">${f.datum(k.t, "lang")} ${markeFuer(k)}</div>
-              <div class="m">${f.sats(k.sats)} sats · ${kursTxt}${k.notiz ? ` · ${esc(k.notiz)}` : ""}</div>
+              <div class="m">${teile.join(" · ")}</div>
             </div>
-            <div class="r">
-              <div class="g ${vz(k.pl)}">${ok(k.plPct) ? f.pctVz(k.plPct, 0) : "–"}</div>
-              <div class="k">${ok(k.kosten) ? `${f.eur(k.kosten)} → ${f.eur(k.wertHeute)}` : f.eur(k.wertHeute)}</div>
-            </div>
+            <div class="r">${rechts}</div>
           </div>`;
       };
+      // Woher die Kaufbeträge stammen
+      const anzahlQuelle = (q) => m.kaeufe.filter((k) => k.art !== "abgang" && k.kostenQuelle === q).length;
+      const quellenTeile = [];
+      const nBeleg = anzahlQuelle("beleg");
+      const nKonto = anzahlQuelle("konto");
+      const nBetrag = anzahlQuelle("betrag");
+      const nPauschal = anzahlQuelle("pauschal");
+      const nSchaetz = anzahlQuelle("markt") + anzahlQuelle("konfig");
+      if (nBeleg) quellenTeile.push(`${nBeleg}× aus der Kaufbestätigung (inkl. Gebühr)`);
+      if (nKonto) quellenTeile.push(`${nKonto}× laut Abbuchung auf dem Konto`);
+      if (nBetrag) quellenTeile.push(`${nBetrag}× selbst eingetragen`);
+      if (nPauschal) quellenTeile.push(`${nPauschal}× mit ${f.eur(zahl(c.betrag_pro_kauf))} je Kauf`);
+      if (nSchaetz)
+        quellenTeile.push(
+          `${nSchaetz}× geschätzt (≈ Menge × Tageskurs${zahl(c.gebuehren) > 0 ? ` + ${f.zahl(zahl(c.gebuehren), 0, 2)} % Kosten` : ", ohne Gebühren"})`
+        );
+      const quellenHinweis = quellenTeile.length
+        ? `Kaufbeträge: ${quellenTeile.join(" · ")}.${nSchaetz ? " Genaue Beträge lassen sich im Editor nachtragen." : ""}`
+        : "";
+      const belegHinweis = m.belege
+        ? `Belege und Abbuchungen kommen aus „peBs Versicherungen &amp; Verträge“ (${m.belege.posten} Belege${
+            m.belege.zahlungen ? `, ${m.belege.zahlungen} Abbuchungen laut Konto` : ""
+          }).${
+            m.belege.ohneZunahme
+              ? ` ${m.belege.ohneZunahme === 1 ? "Ein Beleg passt" : `${m.belege.ohneZunahme} Belege passen`} zu keiner Zunahme des Bestands – bitte Menge oder Datum prüfen.`
+              : ""
+          }`
+        : "";
       const kaufHtml = `
         <div class="liste">${sichtbar.map(kaufZeile).join("")}</div>
         ${kaeufe.length > 6 ? `<div class="mehr"><button type="button" data-mehr${this._alleKaeufe ? "" : " data-pebs-weiter"}>${this._alleKaeufe ? "Weniger anzeigen" : `Alle ${kaeufe.length} anzeigen`}</button></div>` : ""}
@@ -2434,9 +2664,8 @@ PebsMarkieren.NICHT_MARKIERBAR = "button, label, select, option, [role=tab], [ro
             ? `<div class="hinweis">* Kurs nachgetragen (aus der Konfiguration), weil Home Assistant damals noch keinen Kurs gespeichert hat.</div>`
             : ""
         }
-        <div class="hinweis">Kaufwert = Menge × Tageskurs${ok(zahl(c.betrag_pro_kauf)) ? `, erkannte Käufe mit ${f.eur(zahl(c.betrag_pro_kauf))}` : ""}${
-          zahl(c.gebuehren) > 0 ? ` + ${f.zahl(zahl(c.gebuehren), 0, 2)} % Kosten` : " (ohne Gebühren)"
-        }. Genaue Beträge lassen sich im Editor nachtragen.</div>`;
+        ${quellenHinweis ? `<div class="hinweis">${quellenHinweis}</div>` : ""}
+        ${belegHinweis ? `<div class="hinweis">${belegHinweis}</div>` : ""}`;
 
       // Herkunft
       const summeHerkunft = m.herkunft.reduce((a, h) => a + h.btc, 0);
@@ -2665,7 +2894,7 @@ PebsMarkieren.NICHT_MARKIERBAR = "button, label, select, option, [role=tab], [ro
           const erg = balkenDiagramm({
             breite: breiteVon(el),
             hoehe: 190,
-            balken: kaufListe.map((k) => ({
+            balken: kaufListe.filter((k) => !k.belohnung).map((k) => ({
               label: monatsLabel(k.t),
               v: ok(k.plPct) ? k.plPct * 100 : NaN,
               farbe: ok(k.plPct) && k.plPct >= 0 ? GRUEN : ROT,
@@ -2687,7 +2916,7 @@ PebsMarkieren.NICHT_MARKIERBAR = "button, label, select, option, [role=tab], [ro
             balken: kaufListe.map((k) => ({
               label: monatsLabel(k.t),
               v: k.sats,
-              farbe: k.sparplan ? ORANGE : k.art === "start" ? "#9e9e9e" : "#5c6bc0",
+              farbe: k.sparplan ? ORANGE : k.belohnung ? BELOHNUNG : k.art === "start" ? "#9e9e9e" : "#5c6bc0",
               tip: `${f.datum(k.t, "lang")}: ${f.sats(k.sats)} sats${ok(k.kurs) ? ` zu ${f.eur(k.kurs, 0)}` : ""}${ok(k.kosten) ? ` für ${f.eur(k.kosten)}` : ""}`,
             })),
             yFmt: (v) => (v >= 1e6 ? `${f.zahl(v / 1e6, 1, 1)} Mio.` : v >= 1000 ? `${f.zahl(v / 1000, 0, 0)} Tsd.` : f.zahl(v, 0, 0)),
@@ -2888,6 +3117,7 @@ PebsMarkieren.NICHT_MARKIERBAR = "button, label, select, option, [role=tab], [ro
         { name: "betrag_pro_kauf", selector: { number: { min: 0, step: 0.01, mode: "box", unit_of_measurement: "€" } } },
       ],
     },
+    { name: "belege", selector: { boolean: {} } },
   ];
   const KAUF_SCHEMA = [
     {
@@ -2915,6 +3145,7 @@ PebsMarkieren.NICHT_MARKIERBAR = "button, label, select, option, [role=tab], [ro
     wechselkurs: "Wechselkurs: Kurs-Währung je 1 € (leer, wenn der Kurs schon in € ist)",
     gebuehren: "Kaufkosten (Schätzung)",
     betrag_pro_kauf: "Betrag je erkanntem Kauf",
+    belege: "Echte Beträge aus Kaufbestätigungen und Konto nutzen",
     datum: "Datum",
     btc: "Menge in BTC (nur für Käufe, die HA nicht kennt)",
     betrag_eur: "Bezahlt (inkl. Gebühren)",
@@ -2924,6 +3155,8 @@ PebsMarkieren.NICHT_MARKIERBAR = "button, label, select, option, [role=tab], [ro
   const HILFE = {
     gebuehren: "Wird auf den Marktwert jedes Kaufs aufgeschlagen, wenn kein Betrag eingetragen ist.",
     betrag_pro_kauf: "Für Sparpläne mit festem Betrag, z. B. 100 € – gilt für alle automatisch erkannten Käufe.",
+    belege:
+      "Aus „peBs Versicherungen & Verträge“: Betrag und Gebühr aus den Kaufbestätigungen (Mails), sonst die Abbuchung laut Konto. Eingetragene Beträge haben Vorrang.",
   };
 
   const EDITOR_STYLE = `
