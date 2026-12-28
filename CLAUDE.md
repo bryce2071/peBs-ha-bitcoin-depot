@@ -73,6 +73,7 @@ aus „peBs Versicherungen & Verträge“ (Dienst `pebs_versicherungen.daten` mi
 - `PebsPosition.anbinden(this.shadowRoot)` im Konstruktor.
 - „Alle N anzeigen“ trägt `data-pebs-weiter` (nur zugeklappt) und steht direkt unter der Liste: gehalten wird der letzte
   Kauf darüber, ältere Käufe kommen darunter dazu. Nicht wieder unter die Summenzeile setzen – dann springt die Ansicht.
+- `PebsPosition` ab 1.2.1 (28.12.2026) wieder gleich wie in allen peBs-Karten (aus peBs Einkäufe): fängt `wurzel.innerHTML = …` ab und hält die Höhe der Karte, bis die neue `ha-card` ihren Inhalt zeigt; beim Tippen gelten zuerst Elemente mit `data-…`/`id`, dann erst Klassen.
 
 ## Markieren und kopieren (gemeinsamer Baustein)
 
