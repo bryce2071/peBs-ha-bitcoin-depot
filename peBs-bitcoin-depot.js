@@ -30,9 +30,9 @@
  *     btc: 0.002
  *     betrag_eur: 120
  *
- * Repo: https://github.com/bryce2071/peBs-bitcoin-depot (MIT-Lizenz)
+ * Repo: https://github.com/bryce2071/peBs-ha-bitcoin-depot (MIT-Lizenz)
  * Die gemeinsamen peBs-Bausteine unten (Position halten, Aktualisieren-Knopf mit „Zuletzt aktualisiert“, Markieren
- * und kopieren) sind unverändert aus peBs-ha-youtube-serien 1.22.0 übernommen – hier nicht für sich ändern.
+ * und kopieren) sind unverändert aus peBs-ha-youtube 1.22.0 übernommen – hier nicht für sich ändern.
  */
 
 // ------------------------------------------------------------------ Position halten (gleich in allen peBs-Karten)
@@ -1077,7 +1077,7 @@ PebsMarkieren.NICHT_MARKIERBAR = "button, label, select, option, [role=tab], [ro
 (() => {
   const TAG = "pebs-bitcoin-depot";
   const EDITOR_TAG = "pebs-bitcoin-depot-editor";
-  const VERSION = "1.2.1";
+  const VERSION = "1.2.2";
   if (customElements.get(TAG)) return;
 
   const SATS = 1e8;

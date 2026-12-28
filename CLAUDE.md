@@ -55,7 +55,7 @@ aus „peBs Versicherungen & Verträge“ (Dienst `pebs_versicherungen.daten` mi
   Karte (`HILFE_ALLGEMEIN`) und „So funktioniert's“ unter den Kennzahlen (`HILFE_KENNZAHLEN`) sowie in den Bereichen
   Einschätzung, Kursverlauf, Depotwert und Einsatz, Wo der Kurs heute steht und Deine Käufe (`HILFE_EINSCHAETZUNG`,
   `HILFE_KURS`, `HILFE_DEPOT`, `HILFE_VERTEILUNG`, `HILFE_KAEUFE`).
-- Baustein `_hilfe(key, titel, punkte, nachsatz)` wie in peBs-dawarich-Karte: `<details class="pebs-hilfe" data-hilfe="…">`,
+- Baustein `_hilfe(key, titel, punkte, nachsatz)` wie in peBs-ha-dawarich: `<details class="pebs-hilfe" data-hilfe="…">`,
   leere Punkte fallen weg; Aufgeklapptes bleibt beim Neuzeichnen offen (`_hilfeOffen`). Eingebaut in 1.1.0.
 
 ## Aktualisieren-Knopf und „Zuletzt aktualisiert“ (gemeinsamer Baustein)
@@ -85,18 +85,20 @@ aus „peBs Versicherungen & Verträge“ (Dienst `pebs_versicherungen.daten` mi
 ## Gemeinsame Bausteine
 
 `PebsPosition`, `PebsAktualisieren`/`pebsStand` und `PebsMarkieren` stehen oben in der Datei, unverändert aus
-peBs-ha-youtube-serien 1.22.0 (Stand 27.12.2026). Hier nicht für sich ändern, sondern bei Bedarf aus einer aktuellen
+peBs-ha-youtube 1.22.0 (Stand 27.12.2026). Hier nicht für sich ändern, sondern bei Bedarf aus einer aktuellen
 peBs-Karte neu übernehmen. Die Datei wird als Modul geladen, die Klassen bleiben dadurch in dieser Datei.
 
 ## Versionsnummern und Releases
 
+- Umbenannt am 28.12.2026: Das Repo hieß bis dahin `peBs-bitcoin-depot`. GitHub leitet alte Adressen weiter; der Marketplace
+  behält in Home Assistant Ordner, Domain und Karten-Adresse unverändert – dort heißt also nichts neu.
 - Jede Änderung an `peBs-bitcoin-depot.js` bekommt eine neue Versionsnummer `x.y.z` (`VERSION` in der Datei):
   Fehlerbehebung → z, neue Funktion → y, große Umstellung → x.
 - Nach dem Push auf `main` legt die Action „Release“ Tag und GitHub-Release an (ohne „v“). Die Commit-Texte werden zu den
   Release-Notes – deshalb als Betreff „x.y.z: Was ist neu“ und darunter kurz auf Deutsch, was sich ändert. Tags und
   Releases nicht von Hand anlegen.
 - `hacs.json` nur mit Schlüsseln aus der HACS-Doku (kein `render_readme` – die Prüfung „HACS / Marketplace“ lehnt es ab).
-- In Home Assistant installieren: warten, bis `gh api repos/bryce2071/peBs-bitcoin-depot/releases --jq '.[0].tag_name'`
+- In Home Assistant installieren: warten, bis `gh api repos/bryce2071/peBs-ha-bitcoin-depot/releases --jq '.[0].tag_name'`
   die Nummer zeigt, dann im Marketplace `update_information` und `download` genau dieser Nummer (nie den Zweig `main`),
   danach App bzw. Browser neu laden (oder die Karte „peBs Cache leeren“). Ein HA-Neustart ist nicht nötig.
 

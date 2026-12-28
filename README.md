@@ -40,7 +40,7 @@ Käufe aus der Zeit, bevor Home Assistant den Bestand gespeichert hat, kennt die
 
 ## Installation
 
-1. **Einstellungen → Marketplace → Über Link hinzufügen** und `https://github.com/bryce2071/peBs-bitcoin-depot`
+1. **Einstellungen → Marketplace → Über Link hinzufügen** und `https://github.com/bryce2071/peBs-ha-bitcoin-depot`
    eintragen (Typ *Dashboard*), dann **peBs Bitcoin-Depot** herunterladen. Die Ressource trägt der Marketplace selbst ein.
 2. Browser bzw. App einmal neu laden. Danach steht die Karte in der Kartenauswahl.
 
