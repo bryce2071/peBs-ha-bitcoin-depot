@@ -89,7 +89,13 @@ with sync_playwright() as p:
         pruefe(m["einsatz"] > 0 and m["erster"] == "konfig", "Einsatz gerechnet, erster Kurs aus „kaeufe“")
         pruefe(m["stufe"] in ("Sehr niedrig", "Eher niedrig", "Mittel", "Eher hoch", "Sehr hoch"), f"Einschätzung: {m['stufe']}")
 
-        hilfen = s.evaluate(f"() => [...{WURZEL}.querySelectorAll('details.pebs-hilfe')].map((d) => d.dataset.hilfe)")
+        # ab 1.3.0: Erklärungen stehen hinter dem Fragezeichen über der Karte – in der Karte selbst keine mehr
+        pruefe(s.evaluate(f"() => {WURZEL}.querySelectorAll('ha-card details.pebs-hilfe').length") == 0, "keine Erklärung mehr in der Karte")
+        pruefe(s.evaluate(f"() => {WURZEL}.firstElementChild.id === 'pl' && {WURZEL}.querySelector('#pl-hilfe').hidden"), "Zeile mit Fragezeichen über der Karte, Bereich zu")
+        s.locator('pebs-bitcoin-depot [data-pl="hilfe"]').click()
+        s.wait_for_timeout(150)
+        pruefe(s.evaluate(f"() => [...{WURZEL}.querySelectorAll('#pl-hilfe .pl-titel')].map((e) => e.textContent)") == ["Zu dieser Karte", "Allgemein"], "Abschnitte hinter dem Fragezeichen")
+        hilfen = s.evaluate(f"() => [...{WURZEL}.querySelectorAll('#pl-hilfe details.pebs-hilfe')].map((d) => d.dataset.hilfe)")
         pruefe(hilfen == ["kennzahlen", "einschaetzung", "kurs", "depot", "verteilung", "kaeufe", "allgemein"], f"Erklärungen: {hilfen}")
         s.locator('pebs-bitcoin-depot details[data-hilfe="kurs"] > summary').click()
         s.evaluate("() => { K._modell = null; K._darstellen(); }")
