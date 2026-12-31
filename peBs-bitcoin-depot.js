@@ -1077,7 +1077,7 @@ PebsMarkieren.NICHT_MARKIERBAR = "button, label, select, option, [role=tab], [ro
 (() => {
   const TAG = "pebs-bitcoin-depot";
   const EDITOR_TAG = "pebs-bitcoin-depot-editor";
-  const VERSION = "1.3.1";
+  const VERSION = "1.4.0";
   if (customElements.get(TAG)) return;
 
   const SATS = 1e8;
@@ -1101,6 +1101,7 @@ PebsMarkieren.NICHT_MARKIERBAR = "button, label, select, option, [role=tab], [ro
   // ------------------------------------------------------------------ Zugeklappte Erklärungen
 
   const HILFE_ALLGEMEIN = [
+    "<b>Kleines Fragezeichen am Kasten (neu in 1.4):</b> Die Erklärung zu einem einzelnen Kasten steht jetzt direkt dort – hinter dem kleinen grünen <b>Fragezeichen</b> rechts in seiner Überschrift (Kurs eher niedrig oder hoch?, Kursverlauf, Depotwert und Einsatz, Wo der Kurs heute steht, Deine Käufe). Tippen öffnet sie grün umrandet direkt darunter, ein zweiter Tipp oder „Zuklappen“ schließt sie. Die Erklärung zu den Kennzahlen und „Wichtig zu wissen“ stehen weiter hinter dem großen Fragezeichen über der Karte.",
     "<b>Fragezeichen und Zahnrad (neu in 1.3):</b> Alle Erklärungen stehen jetzt hinter dem <b>Fragezeichen</b> rechts über der Karte – immer nur die zu dem, was gerade offen ist, und darunter „Allgemein“. Das <b>Zahnrad</b> daneben öffnet die Einstellungen; bei dieser Karte sind das die Schalter „Im Menü mitzählen“. Nur die beiden Zeichen öffnen. Der Bereich geht direkt darunter auf (Erklärungen grün, Einstellungen blau umrandet) und lässt sich oben und unten über die Zeile mit dem Pfeil schließen.",
     "<b>Auf- und Zuklappen (neu in 1.3):</b> Jede aufklappbare Zeile zeigt rechts einen Doppelpfeil und reagiert auf ganzer Breite. Ist sie offen, steht an ihrem Ende die Zeile „Zuklappen“; ein Tipp auf die offene Überschrift schließt sie ebenfalls. Neu in 1.3.1: Aufklappbare Zeilen sind hinterlegt (zugeklappt grau, offen hellgrün bzw. in den Einstellungen hellblau) und schmaler, in den Einstellungen gibt es keine Trennlinien und Leerräume mehr vor den Überschriften, und die Versionsnummer steht rechts in der Kopfzeile neben dem Pfeil.",
     "Alle Werte kommen aus Home Assistant: Bestand und Kurs aus den Sensoren, die Verläufe aus der Langzeitstatistik. Die Karte fragt nichts im Internet ab.",
@@ -2256,6 +2257,18 @@ PebsMarkieren.NICHT_MARKIERBAR = "button, label, select, option, [role=tab], [ro
     .allgemein { margin-top: 12px; }
     .pebs-mk-inhalt .z { display: flex; align-items: center; gap: 6px; }
     .pebs-mk-inhalt .f { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+    /* Kleines Fragezeichen am Abschnitt (gleich in allen peBs-Karten mit Abschnitts-Erklärungen) */
+    .hk-knopf { flex: none; align-self: center; width: 40px; height: 40px; margin: -9px -8px -9px auto; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--success-color, #43a047); cursor: pointer; display: inline-grid; place-items: center; font: inherit; vertical-align: middle; }
+    .hk-knopf ha-icon, h2 .hk-knopf ha-icon, h3 .hk-knopf ha-icon, h4 .hk-knopf ha-icon { --mdc-icon-size: 22px; color: var(--success-color, #43a047); }
+    .hk-knopf:hover, .hk-knopf:focus-visible { background: color-mix(in srgb, var(--success-color, #43a047) 18%, transparent); outline: none; }
+    .hk-kopf { display: flex; align-items: center; gap: 6px; }
+    .kopfzeile > .hk-knopf { margin: -6px -6px -6px 0; align-self: flex-start; }
+    .hk-text { margin: 6px 0 8px; border: 2px solid var(--success-color, #43a047); border-radius: 10px; overflow: hidden; background: color-mix(in srgb, var(--success-color, #43a047) 9%, var(--card-background-color, #fff)); font-weight: 400; text-align: left; }
+    .hk-text[hidden] { display: none; }
+    .hk-inhalt { padding: 8px 12px; font-size: 13px; line-height: 1.45; color: var(--primary-text-color); }
+    .hk-inhalt ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; } .hk-inhalt p { margin: 6px 0 0; } .hk-inhalt b { font-weight: 600; }
+    .hk-zu { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 26px; margin: 0; padding: 2px 12px; border: 0; border-radius: 0; background: var(--success-color, #43a047); color: #fff; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; text-align: left; --mdc-icon-size: 16px; }
+    .hk-zu ha-icon { color: #fff; --mdc-icon-size: 16px; }
     details.pebs-hilfe { border: 1px dashed var(--divider-color); border-radius: 10px; padding: 6px 10px; }
     details.pebs-hilfe > summary { cursor: pointer; list-style: none; display: flex; gap: 6px; align-items: center;
       color: var(--primary-color); font-size: .9em; font-weight: 500; }
@@ -3025,6 +3038,11 @@ PebsMarkieren.NICHT_MARKIERBAR = "button, label, select, option, [role=tab], [ro
       // ab 1.3.0: Erklärungen stehen hinter dem Fragezeichen über der Karte – hier nur sammeln (mit dem Namen des Kastens)
       this._plTeile = [];
       const hilfe = (key, punkte, titel = "So funktioniert's") => { this._hilfe(key, titel, punkte); return ""; };
+      // ab 1.4.0: Erklärung eines Kastens hinter dem kleinen Fragezeichen in seiner Überschrift
+      const boxHk = (key, punkte, icon, titel, info, inhalt, klasse = "", extra = "") => {
+        const hk = this._hilfeK(key, titel, punkte);
+        return box(icon, titel, info, hk.text + inhalt, klasse, extra + hk.knopf);
+      };
 
       root.innerHTML = `
         <style>${STYLE}</style>
@@ -3039,34 +3057,34 @@ PebsMarkieren.NICHT_MARKIERBAR = "button, label, select, option, [role=tab], [ro
           <div class="stand"><span>${esc(pebsStand(this._geladenAm))}${this._fehler ? ` · <span class="minus">Verlauf nicht geladen</span>` : ""}</span><button type="button" class="akt" data-aktion="aktualisieren" data-pebs-ak${this._laedt ? '="laeuft"' : ""}><ha-icon icon="mdi:refresh"></ha-icon><span>Aktualisieren</span></button></div>
           <div class="kpis">${kpis}</div>
 ${hilfe("kennzahlen", HILFE_KENNZAHLEN, "Kennzahlen – so funktioniert's")}          <div class="raster">
-            ${box("mdi:speedometer", "Kurs eher niedrig oder hoch?", "", einschHtml + hilfe("einschaetzung", HILFE_EINSCHAETZUNG, "Kurs eher niedrig oder hoch? – so funktioniert's"))}
-            ${box(
+            ${boxHk("einschaetzung", HILFE_EINSCHAETZUNG, "mdi:speedometer", "Kurs eher niedrig oder hoch?", "", einschHtml)}
+            ${boxHk("kurs", HILFE_KURS,
               "mdi:chart-areaspline",
               "Kursverlauf",
               `7 T ${chip(m.aenderung.d7)} · 30 T ${chip(m.aenderung.d30)} · 90 T ${chip(m.aenderung.d90)}`,
-              `<div class="legende"><span><i style="background:${ORANGE}"></i>Kurs in €</span><span><i class="punkt" style="background:${ORANGE}"></i>deine Käufe</span><span><i class="strich" style="border-color:#5c6bc0"></i>dein Ø-Kaufpreis</span><span><i style="background:#9e9e9e"></i>200-Tage-Schnitt</span></div><div class="chart" data-chart="kurs"></div>${hilfe("kurs", HILFE_KURS, "Kursverlauf – so funktioniert's")}`,
+              `<div class="legende"><span><i style="background:${ORANGE}"></i>Kurs in €</span><span><i class="punkt" style="background:${ORANGE}"></i>deine Käufe</span><span><i class="strich" style="border-color:#5c6bc0"></i>dein Ø-Kaufpreis</span><span><i style="background:#9e9e9e"></i>200-Tage-Schnitt</span></div><div class="chart" data-chart="kurs"></div>`,
               "zwei",
               `<div class="tabs">${tabs}</div>`
             )}
-            ${box(
+            ${boxHk("depot", HILFE_DEPOT,
               "mdi:finance",
               "Depotwert und Einsatz",
               "Grün: mehr wert als eingesetzt · Rot: weniger",
-              `<div class="legende"><span><i style="background:${ORANGE}"></i>Depotwert</span><span><i style="background:#5c6bc0"></i>eingesetzt</span></div><div class="chart" data-chart="depot"></div>${hilfe("depot", HILFE_DEPOT, "Depotwert und Einsatz – so funktioniert's")}`,
+              `<div class="legende"><span><i style="background:${ORANGE}"></i>Depotwert</span><span><i style="background:#5c6bc0"></i>eingesetzt</span></div><div class="chart" data-chart="depot"></div>`,
               "zwei"
             )}
-            ${box(
+            ${boxHk("verteilung", HILFE_VERTEILUNG,
               "mdi:chart-histogram",
               "Wo der Kurs heute steht",
               ok(m.ersterKurs) ? `An wie vielen Tagen seit ${f.datum(m.ersterKurs, "monat")} der Kurs in welchem Bereich lag – orange: heute` : "",
-              `<div class="chart" data-chart="verteilung"></div>${hilfe("verteilung", HILFE_VERTEILUNG, "Wo der Kurs heute steht – so funktioniert's")}`
+              `<div class="chart" data-chart="verteilung"></div>`
             )}
             ${box("mdi:chart-bar", "Gewinn / Verlust je Kauf", "Wie sich jeder einzelne Kauf bis heute entwickelt hat", `<div class="chart" data-chart="kaufpl"></div>`)}
             ${box("mdi:circle-multiple-outline", "Sats je Kauf", "Bei niedrigem Kurs gibt es für das gleiche Geld mehr Sats", `<div class="chart" data-chart="sats"></div>`)}
             ${box("mdi:calendar-month-outline", "Monatsrenditen", "Kursveränderung je Monat", `<div class="chart" data-chart="monate"></div>`)}
             ${box("mdi:arrow-collapse-down", "Abstand zum Hoch", "Wie weit der Kurs unter seinem bisherigen Höchststand lag", `<div class="chart" data-chart="dd"></div>`)}
             ${box("mdi:chart-donut", "Woher dein Bestand kommt", "Anteil am Bestand nach Art des Kaufs", herkunftHtml)}
-            ${box("mdi:format-list-bulleted", "Deine Käufe", "Neueste zuerst – erkannt aus dem Verlauf deines Bestands", kaufHtml + hilfe("kaeufe", HILFE_KAEUFE, "Deine Käufe – so funktioniert's"))}
+            ${boxHk("kaeufe", HILFE_KAEUFE, "mdi:format-list-bulleted", "Deine Käufe", "Neueste zuerst – erkannt aus dem Verlauf deines Bestands", kaufHtml)}
           </div>
           <div class="fuss">${this._fehler ? `Verlauf: ${esc(this._fehler)}<br>` : ""}peBs Bitcoin-Depot ${VERSION} · Kurs ${esc(c.kurs)}${
             c.wechselkurs ? ` ÷ ${esc(c.wechselkurs)}` : ""
@@ -3082,6 +3100,40 @@ ${hilfe("kennzahlen", HILFE_KENNZAHLEN, "Kennzahlen – so funktioniert's")}    
     }
 
     /* Zugeklappte Erklärung; ob offen oder zu, bleibt beim Neuzeichnen erhalten. Leere Punkte (false, "") fallen weg. */
+    /* Kleines Fragezeichen am Abschnitt (ab 1.4.0, Wunsch des Nutzers vom 31.12.2026, gleich in allen peBs-Karten mit
+       Abschnitts-Erklärungen): Die Erklärung eines einzelnen Abschnitts steht nicht oben hinter dem großen Fragezeichen,
+       sondern hinter einem kleinen grünen Fragezeichen rechts in der Überschrift des Abschnitts. Liefert { knopf, text }:
+       knopf gehört in die Überschrift, text direkt darunter. Tippen öffnet und schließt ohne Neuzeichnen; was offen ist,
+       bleibt beim Neuzeichnen offen (_hkOffen). */
+    _hilfeK(key, titel, punkte, nachsatz = "") {
+      const liste = (punkte || []).filter(Boolean);
+      if (!liste.length && !nachsatz) return { knopf: "", text: "" };
+      if (!this._hkOffen) {
+        this._hkOffen = new Set();
+        (this.shadowRoot || this).addEventListener("click", (ev) => {
+          const b = ev.target && ev.target.closest ? ev.target.closest("[data-hk]") : null;
+          if (!b) return;
+          ev.preventDefault();
+          ev.stopPropagation();
+          const k = b.dataset.hk, auf = !this._hkOffen.has(k), wurzel = this.shadowRoot || this;
+          if (auf) this._hkOffen.add(k); else this._hkOffen.delete(k);
+          wurzel.querySelectorAll(".hk-knopf").forEach((x) => {
+            if (x.dataset.hk !== k) return;
+            x.classList.toggle("an", auf);
+            x.setAttribute("aria-expanded", String(auf));
+            const i = x.querySelector("ha-icon");
+            if (i) i.setAttribute("icon", auf ? "mdi:help-circle" : "mdi:help-circle-outline");
+          });
+          wurzel.querySelectorAll(".hk-text").forEach((x) => { if (x.dataset.hkText === k) x.hidden = !auf; });
+        }, true);
+      }
+      const auf = this._hkOffen.has(String(key));
+      const k = String(key).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+      const knopf = `<button type="button" class="hk-knopf${auf ? " an" : ""}" data-hk="${k}" aria-expanded="${auf}" aria-label="Erklärung: ${titel}" title="Erklärung: ${titel}"><ha-icon icon="${auf ? "mdi:help-circle" : "mdi:help-circle-outline"}"></ha-icon></button>`;
+      const text = `<div class="hk-text" data-hk-text="${k}"${auf ? "" : " hidden"}><div class="hk-inhalt"><ul>${liste.map((p) => `<li>${p}</li>`).join("")}</ul>${nachsatz ? `<p>${nachsatz}</p>` : ""}</div><button type="button" class="hk-zu" data-hk="${k}"><ha-icon icon="mdi:chevron-up"></ha-icon>Zuklappen</button></div>`;
+      return { knopf, text };
+    }
+
     _hilfe(key, titel, punkte, nachsatz = "") {
       if (!this._hilfeOffen) {
         this._hilfeOffen = new Set();
