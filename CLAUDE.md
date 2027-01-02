@@ -1,5 +1,10 @@
 # Hinweise für Claude
 
+**Erster Schritt bei jeder Änderung** (Regel des Nutzers vom 2.1.2027): die Prüfliste durchgehen – `docs/pruefliste.md` im Repo
+peBs-ha-assistent. Sind alle festen Regeln in dieser Karte enthalten und richtig umgesetzt, und stimmen die Hilfetexte hinter dem
+Fragezeichen noch? Was fehlt oder falsch ist, gleich mit ändern und ihm danach sagen. Schnellprüfung (zeigt nur Abweichungen):
+`python werkzeuge/karten_pruefen.py <Repo-Ordner>` im Repo peBs-ha-assistent.
+
 Karte `custom:pebs-bitcoin-depot` („peBs Bitcoin-Depot“): Bitcoin-Bestand mit allen Käufen, Wert, Gewinn/Verlust, der
 Einschätzung „Kurs eher niedrig oder hoch?“ und vielen Diagrammen. Alles steht in `peBs-bitcoin-depot.js`, Daten nur aus
 Home Assistant (Zustände und Langzeitstatistik per WebSocket `recorder/statistics_during_period`); echte Beträge und Gebühren
@@ -175,3 +180,9 @@ Das Repo ist öffentlich. Wie für alle peBs-Repos festgelegt:
 - Neue Abschnitte mit eigener Erklärung genauso bauen, nicht mit `_hilfe(…)`.
 - Geprüft am 31.12.2026: Baustein für sich im Test-Browser (öffnen, schließen, Neuzeichnen, 40 px Tippfläche), die Karte
   selbst nur mit `node --check` und den Tests – nicht im Bild und nicht im echten Home Assistant.
+
+## Volle Breite
+
+Regel des Nutzers (30.12.2026) für alle peBs-Karten: Die Karte nutzt immer die ganze Breite, passend zum Gerät. Keine feste
+Höchstbreite (`max-width` in Pixeln) und kein `margin: 0 auto` am äußeren Rahmen (`:host`, `ha-card`, äußerster Behälter); begrenzt
+werden dürfen nur Teile im Inneren. Steht eine Karte allein auf einer Ansicht, gehört sie in eine Ansicht vom Typ `panel`.
